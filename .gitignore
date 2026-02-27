@@ -1,23 +1,64 @@
-*.phys
-*.check
-*.wirelength
-*.sif
-LICENSE-BENCHMARKS.txt
+# ============================================================
+# FPGA24 Routing Contest - ETRoute local .gitignore
+# ============================================================
 
-*.device
-*.netlist*
-
+# --- 大型二进制路由数据 ---
 *.dcp
-*_load.tcl
+*.phys
+*.phys.bak
+*.bin
+*.netlist
+*.edf
+*.xdc
+rwgraph*.bin*
 
-workdir/
+# --- 构建产物 ---
+**/build*/
+**/target/
+bin/
+
+# --- 路由器编译产物 ---
+routers/*/build*/
+routers/tmp/
+
+# --- 实验结果 (大型) ---
+experiments/
+etroute_run/
+fix_three/
+
+# --- Vivado 临时文件 ---
+.Xil/
+vivado.jou
+vivadoToolsWorkdir*/
+*.jou
+
+# --- 迭代拥塞数据 ---
+iter_*_Congested*.txt
+*.tree.txt
+
+# --- Java ---
+*.class
 .gradle/
-.local/
-.cache/
-.wget-hsts
-java-classpath.txt
+META-INF/
 
+# --- 日志与备份 ---
 *.log
-build/
-wirelength_analyzer/test/data/
-**/__pycache__/
+*.log.bak
+*.bak
+java-classpath-main.txt
+
+# --- IDE ---
+.vscode/
+.idea/
+.gdbinit
+
+# --- 其他 ---
+clear
+fpga-interchange-schema/
+__pycache__/
+*.pyc
+.gitignore_local
+java-classpath*.txt
+*.device
+rosetta_fd.netlist.edn/
+routers/rwgraph_logicnets_jscl_conns.csv

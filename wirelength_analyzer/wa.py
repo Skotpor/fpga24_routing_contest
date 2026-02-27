@@ -105,6 +105,7 @@ class WirelengthAnalyzer:
         self.joined = False
         self.roots = []
         self.leaves = []
+        self.leaf_pip_count = 0
         xcvup = xcvupDeviceData()
         self.cells = xcvup.cells
         self.pips = xcvup.pips
@@ -304,12 +305,15 @@ class WirelengthAnalyzer:
                 sink = next(self.nodeid)
                 self.G.add_node(sink, segment=seg)
                 self.G.add_edge(source, sink, wirelength=wirelength)
-                if seg.which() == 'sitePin':
-                    pass
-                elif seg.which() != 'belPin':
-                    raise ValueError("Leaf segment: "+self.format_segment(seg)+" on net: "+self.find_net_name_from_edge((source, sink))+" not a belPin or sitePin")
-                else:
+                if seg.which() == 'belPin':
                     self.leaves.append(sink)
+                elif seg.which() == 'sitePin':
+                    pass
+                elif seg.which() == 'pip':
+                    # Allow leaf PIPs for partially-routed/abstracted nets; treat as stubs
+                    self.leaf_pip_count += 1
+                else:
+                    raise ValueError("Leaf segment: "+self.format_segment(seg)+" on net: "+self.find_net_name_from_edge((source, sink))+" not a belPin or sitePin")
             else:
                 for b in route_branch.branches:
                     stack.append((b, wirelength))
@@ -368,6 +372,8 @@ class WirelengthAnalyzer:
             warnings.warn("Found "+str(stub_count)+" stubs across "+str(nets_with_stubs)+" nets")
         if nets_with_multiple_sources != 0:
             warnings.warn("Found "+str(multisource_count)+" sources across "+str(nets_with_multiple_sources)+" nets")
+        if self.leaf_pip_count != 0:
+            warnings.warn("Found "+str(self.leaf_pip_count)+" leaf PIPs; treating as stubs for analysis")
         self.tstop("Added nets to graph")
 
     def join_nets(self):
@@ -464,9 +470,12 @@ class WirelengthAnalyzer:
             lp = lp + tail[1:]
         else:
             seg = self.G.nodes[last]['segment']
-            cell = self.placements[(seg.belPin.site, seg.belPin.bel)]
             sl = self.phys.strList
-            warnings.warn("No valid sink found from cell " + sl[cell.cellName] + "; assuming that it drives a hierarchical port.")
+            if seg.which() == 'belPin' and (seg.belPin.site, seg.belPin.bel) in self.placements:
+                cell = self.placements[(seg.belPin.site, seg.belPin.bel)]
+                warnings.warn("No valid sink found from cell " + sl[cell.cellName] + "; assuming that it drives a hierarchical port.")
+            else:
+                warnings.warn("No valid sink found from non-belPin leaf; assuming hierarchical port.")
         return lp
 
     def expand_edge(self, source, sink):
@@ -692,6 +701,9 @@ class WirelengthAnalyzer:
             print("Finding Longest Single Net:")
         assert self.joined == False, "Cannot find Longest Single Net after joining"
         self.lsn = self.find_longest_path()
+        if len(self.lsn) < 2:
+            warnings.warn("No valid path found for longest single net; skipping.")
+            return
         lsn_name = self.find_net_name_from_edge((self.lsn[0], self.lsn[1]))
         self.pretty_print_path(self.lsn, "Longest Single Net ("+lsn_name+")")
 

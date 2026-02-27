@@ -42,3 +42,9 @@ task runtimeClasspath {
         println configurations.runtimeClasspath.asPath
     }
 }
+
+// Fix Gradle 8 task validation: compileJava reads RapidWright/bin produced by restoreScripts
+tasks.named("compileJava") {
+    dependsOn(":RapidWright:restoreScripts")
+}
+

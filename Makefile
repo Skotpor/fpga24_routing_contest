@@ -22,6 +22,10 @@ BENCHMARKS ?= logicnets_jscl		\
               boom_soc			\
               ispd16_example2
 
+ifneq ($(strip $(BENCHMARK)),)
+    BENCHMARKS := $(BENCHMARK)
+endif
+
 
 BENCHMARKS_URL = https://github.com/Xilinx/fpga24_routing_contest/releases/latest/download/benchmarks.tar.gz
 
@@ -34,7 +38,7 @@ JAVA_PROXY=$(if $(HTTPHOST),-Dhttp.proxyHost=$(HTTPHOST) -Dhttp.proxyPort=$(HTTP
 $(if $(HTTPSHOST),-Dhttps.proxyHost=$(HTTPSHOST) -Dhttps.proxyPort=$(HTTPSPORT),)
 
 # Choice of router (default to rwroute)
-# (other supported values: nxroute-poc)
+# (other supported values: nxroute-poc, etroute)
 ROUTER ?= rwroute
 
 # Make /usr/bin/time only print out wall-clock and user time in seconds
@@ -129,6 +133,15 @@ score-$(ROUTER): $(foreach b,$(BENCHMARKS),$b_$(ROUTER).wirelength $b_$(ROUTER).
 %.device: | compile-java
 	_JAVA_OPTIONS="-Xms14g -Xmx14g" RapidWright/bin/rapidwright DeviceResourcesExample $*
 
+XCVU3P_DEVICE_FORCE := $(shell test -s xcvu3p.device || echo FORCE_XCVU3P_DEVICE)
+.PHONY: FORCE_XCVU3P_DEVICE
+xcvu3p.device: $(XCVU3P_DEVICE_FORCE) | compile-java
+	@if [ -s $@ ]; then \
+		echo "$@ exists and non-empty; skipping generation"; \
+	else \
+		_JAVA_OPTIONS="-Xms14g -Xmx14g" RapidWright/bin/rapidwright DeviceResourcesExample xcvu3p; \
+	fi
+
 .PHONY: setup-net_printer setup-wirelength_analyzer
 setup-net_printer setup-wirelength_analyzer: | install-python-deps fpga-interchange-schema/interchange/capnp/java.capnp
 
@@ -153,8 +166,23 @@ distclean: clean
 
 
 ## NXROUTE-POC
-%_nxroute-poc.phys: %_unrouted.phys xcvu3p.device | install-python-deps fpga-interchange-schema/interchange/capnp/java.capnp
+## %_nxroute-poc.phys: %_unrouted.phys xcvu3p.device | install-python-deps fpga-interchange-schema/interchange/capnp/java.capnp
+%_nxroute-poc.phys: %_unrouted.phys xcvu3p.device | fpga-interchange-schema/interchange/capnp/java.capnp
 	(/usr/bin/time python3 networkx-proof-of-concept-router/nxroute-poc.py $< $@) $(call log_and_or_display,$@.log)
+
+## ETROUTE
+ETROUTE_DIR = routers/etroute
+ETROUTE_BUILD = $(ETROUTE_DIR)/build
+ETROUTE_BIN = $(ETROUTE_BUILD)/etroute
+ETROUTE_SRC = $(shell find $(ETROUTE_DIR)/src -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \))
+
+$(ETROUTE_BIN): $(ETROUTE_DIR)/CMakeLists.txt $(ETROUTE_SRC)
+	cmake -S $(ETROUTE_DIR) -B $(ETROUTE_BUILD)
+	cmake --build $(ETROUTE_BUILD) --target etroute
+
+## %_etroute.phys: %_unrouted.phys xcvu3p.device $(ETROUTE_BIN) | install-python-deps fpga-interchange-schema/interchange/capnp/java.capnp
+%_etroute.phys: %_unrouted.phys xcvu3p.device $(ETROUTE_BIN) | fpga-interchange-schema/interchange/capnp/java.capnp
+	(/usr/bin/time $(ETROUTE_BIN) --device xcvu3p.device --in $< --out $@) $(call log_and_or_display,$@.log)
 
 ## EXAMPLEROUTE
 ## (please only modify '<custom router here>' to ensure that all contest infrastructure remains in place)
